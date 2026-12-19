@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>文言文星際對決：張釋之執法</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+    :root {
+      --bg-deep: #050816;
+      --bg-mid: #0f172a;
+      --p1-accent: #38bdf8;
+      --p1-glow: rgba(56, 189, 248, 0.55);
+      --p2-accent: #f472b6;
+      --p2-glow: rgba(244, 114, 182, 0.55);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      background: radial-gradient(ellipse at top, #1b1445 0%, #090e26 48%, #040610 100%);
+      color: #f8fafc;
+      touch-action: manipulation;
+    }
+
+    /* 背景微閃爍星空 */
+    #starfieldCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* 雷射與流星雨全螢幕特效層 */
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    /* 0.5 秒內閃動三下的全螢幕覆蓋層 */
+    #flashOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.88) 0%, rgba(125, 211, 252, 0.65) 45%, rgba(192, 132, 252, 0.45) 100%);
+    }
+
+    @keyframes tripleFlash {
+      0%   { opacity: 0; }
+      10%  { opacity: 0.78; }
+      22%  { opacity: 0.05; }
+      42%  { opacity: 0.72; }
+      58%  { opacity: 0.05; }
+      78%  { opacity: 0.65; }
+      100% { opacity: 0; }
+    }
+
+    .flash-active {
+      animation: tripleFlash 0.5s ease-in-out forwards;
+    }
+
+    /* 玩家區域與平板模式旋轉包裝器 */
+    .arena {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .player-half {
+      position: relative;
+      width: 50%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .player-half::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+
+    #p1Half {
+      border-right: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    #p2Half {
+      border-left: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    /* 中央發光分隔線 */
+    .center-divider {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, rgba(56,189,248,0.1), rgba(56,189,248,0.9), rgba(244,114,182,0.9), rgba(244,114,182,0.1));
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.75);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    /* 玩家內層可旋轉面板 */
+    .player-inner {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: stretch;
+      padding: 12px 14px;
+      gap: 8px;
+      position: relative;
+      transform-origin: center center;
+    }
+
+    /* 星球漂浮動畫 */
+    @keyframes planetFloat {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50%      { transform: translateY(-6px) rotate(2deg); }
+    }
+
+    .planet-wrap {
+      animation: planetFloat 3.6s ease-in-out infinite;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 受擊震動 */
+    @keyframes shakeHit {
+      0%, 100% { transform: translate(0, 0); }
+      20%      { transform: translate(-8px, 4px); }
+      40%      { transform: translate(8px, -4px); }
+      60%      { transform: translate(-6px, -3px); }
+      80%      { transform: translate(6px, 3px); }
+    }
+
+    .hit-shake {
+      animation: shakeHit 0.35s ease;
+    }
+
+    .wrong-flash {
+      box-shadow: inset 0 0 42px rgba(239, 68, 68, 0.85) !important;
+      background: rgba(239, 68, 68, 0.14);
+    }
+
+    .correct-flash {
+      box-shadow: inset 0 0 42px rgba(52, 211, 153, 0.65) !important;
+      background: rgba(16, 185, 129, 0.09);
+    }
+
+    /* 血量晶體 */
+    .hp-gem {
+      transition: transform 0.25s ease, opacity 0.25s ease, filter 0.25s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hp-gem.lost {
+      opacity: 0.22;
+      filter: grayscale(100%);
+      transform: scale(0.75);
+    }
+
+    @keyframes gemBreak {
+      0%   { transform: scale(1.35); filter: brightness(2.2); }
+      50%  { transform: scale(0.55) rotate(-25deg); opacity: 0.6; }
+      100% { transform: scale(0.75); opacity: 0.22; filter: grayscale(100%); }
+    }
+
+    .hp-gem.breaking {
+      animation: gemBreak 0.4s ease forwards;
+    }
+
+    /* 選項按鈕 */
+    .option-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      border-radius: 14px;
+      padding: 10px 8px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #f1f5f9;
+      background: rgba(15, 23, 42, 0.82);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .option-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .p1-theme .option-btn:hover:not(:disabled) {
+      border-color: #38bdf8;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
+    }
+
+    .p2-theme .option-btn:hover:not(:disabled) {
+      border-color: #f472b6;
+      box-shadow: 0 0 14px rgba(244, 114, 182, 0.4);
+    }
+
+    .option-btn.state-correct {
+      background: linear-gradient(135deg, #059669, #10b981) !important;
+      border-color: #6ee7b7 !important;
+      color: #fff !important;
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.75) !important;
+    }
+
+    .option-btn.state-wrong {
+      background: linear-gradient(135deg, #b91c1c, #ef4444) !important;
+      border-color: #fca5a5 !important;
+      color: #fff !important;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.75) !important;
+    }
+
+    .option-btn:disabled {
+      cursor: default;
+    }
+
+    /* 關鍵字高亮 */
+    .highlight-word {
+      color: #fde047;
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(253, 224, 71, 0.55);
+      border-radius: 8px;
+      padding: 0 6px;
+      margin: 0 2px;
+      text-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+      display: inline-block;
+    }
+
+    /* 玻璃擬態卡片 */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(56, 189, 248, 0.18);
+    }
+
+    /* 模式與難度切換按鈕 */
+    .select-pill {
+      transition: all 0.18s ease;
+    }
+    .select-pill.active-diff {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: #7dd3fc;
+      color: #fff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+    }
+    .select-pill.active-mode {
+      background: linear-gradient(135deg, #ec4899, #8b5cf6);
+      border-color: #f9a8d4;
+      color: #fff;
+      box-shadow: 0 0 16px rgba(236, 72, 153, 0.55);
+    }
+  </style>
+</head>
+<body>
+  <!-- 背景星空 -->
+  <canvas id="starfieldCanvas"></canvas>
+
+  <!-- 戰鬥特效：雷射光與流星雨 -->
+  <canvas id="fxCanvas"></canvas>
+
+  <!-- 0.5秒閃動三下的覆蓋層 -->
+  <div id="flashOverlay"></div>
+
+  <!-- 頂部中央小型控制列 -->
+  <div id="topControls" class="fixed top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 hidden">
+    <button id="btnBackToSetup" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-slate-900/85 border border-slate-500/50 text-slate-100 hover:border-sky-400 hover:text-sky-200 transition shadow-lg">
+      返回設定
+    </button>
+    <button id="btnMute" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-slate-900/85 border border-slate-500/50 text-slate-100 hover:border-pink-400 hover:text-pink-200 transition shadow-lg">
+      音效：開
+    </button>
+  </div>
+
+  <!-- 中央發光分隔線 -->
+  <div class="center-divider"></div>
+
+  <!-- 雙人對戰主畫面 -->
+  <main id="arena" class="arena">
+    <!-- Player 1 左半邊 -->
+    <section id="p1Half" class="player-half p1-theme">
+      <div id="p1Inner" class="player-inner">
+        <!-- 頂部資訊與血量 -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-black bg-sky-500/20 border border-sky-400/60 text-sky-200">
+                玩家 1
+              </span>
+              <span id="p1ScoreTag" class="text-xs sm:text-sm font-bold text-slate-300">答對 0</span>
+            </div>
+            <div id="p1HpBar" class="flex items-center gap-1" aria-label="玩家1血量"></div>
+          </div>
+        </div>
+
+        <!-- 小星球區域 -->
+        <div class="flex-shrink-0 flex flex-col items-center justify-center py-1">
+          <div id="p1PlanetWrap" class="planet-wrap">
+            <div id="p1Planet" class="relative flex items-center justify-center"></div>
+          </div>
+          <div id="p1PlanetName" class="text-[11px] sm:text-xs font-bold text-sky-300/90 mt-0.5 tracking-wide"></div>
+        </div>
+
+        <!-- 題目區 -->
+        <div class="flex-shrink-0 rounded-2xl bg-slate-900/85 border border-sky-400/40 shadow-[0_0_20px_rgba(56,189,248,0.16)] px-3 py-3 sm:px-5 sm:py-4 text-center flex flex-col justify-center min-h-[76px] sm:min-h-[96px]">
+          <div class="text-[11px] sm:text-xs font-bold text-sky-300/80 mb-1 tracking-wider">請選出「」內字詞的正確釋義</div>
+          <div id="p1Question" class="text-xl sm:text-2xl lg:text-3xl font-black tracking-wide text-white leading-snug">
+            準備中…
+          </div>
+        </div>
+
+        <!-- 2x2 選項按鈕 -->
+        <div id="p1Options" class="grid grid-cols-2 gap-2.5 sm:gap-3 flex-1 min-h-[120px] max-h-[240px]"></div>
+      </div>
+    </section>
+
+    <!-- Player 2 右半邊 -->
+    <section id="p2Half" class="player-half p2-theme">
+      <div id="p2Inner" class="player-inner">
+        <!-- 頂部資訊與血量 -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-black bg-pink-500/20 border border-pink-400/60 text-pink-200">
+                玩家 2
+              </span>
+              <span id="p2ScoreTag" class="text-xs sm:text-sm font-bold text-slate-300">答對 0</span>
+            </div>
+            <div id="p2HpBar" class="flex items-center gap-1" aria-label="玩家2血量"></div>
+          </div>
+        </div>
+
+        <!-- 小星球區域 -->
+        <div class="flex-shrink-0 flex flex-col items-center justify-center py-1">
+          <div id="p2PlanetWrap" class="planet-wrap">
+            <div id="p2Planet" class="relative flex items-center justify-center"></div>
+          </div>
+          <div id="p2PlanetName" class="text-[11px] sm:text-xs font-bold text-pink-300/90 mt-0.5 tracking-wide"></div>
+        </div>
+
+        <!-- 題目區 -->
+        <div class="flex-shrink-0 rounded-2xl bg-slate-900/85 border border-pink-400/40 shadow-[0_0_20px_rgba(244,114,182,0.16)] px-3 py-3 sm:px-5 sm:py-4 text-center flex flex-col justify-center min-h-[76px] sm:min-h-[96px]">
+          <div class="text-[11px] sm:text-xs font-bold text-pink-300/80 mb-1 tracking-wider">請選出「」內字詞的正確釋義</div>
+          <div id="p2Question" class="text-xl sm:text-2xl lg:text-3xl font-black tracking-wide text-white leading-snug">
+            準備中…
+          </div>
+        </div>
+
+        <!-- 2x2 選項按鈕 -->
+        <div id="p2Options" class="grid grid-cols-2 gap-2.5 sm:gap-3 flex-1 min-h-[120px] max-h-[240px]"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 開始設定畫面（覆蓋式卡片） -->
+  <div id="setupOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-lg p-6 sm:p-8 text-center">
+      <div class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 mb-3 tracking-widest">
+        國中會考國文・《張釋之執法》摘釋雙人對戰
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-black tracking-wide bg-gradient-to-r from-sky-300 via-purple-200 to-pink-300 bg-clip-text text-transparent mb-2">
+        文言文星際對決
+      </h1>
+      <p class="text-sm text-slate-300 mb-6">
+        看文言文找白話翻譯！每人初始 7 滴血，答對發射雷射攻擊對方並降下流星雨，答錯扣自己 1 滴血。
+      </p>
+
+      <!-- 難度選擇 -->
+      <div class="mb-5 text-left">
+        <div class="text-xs font-bold text-slate-300 mb-2 tracking-wider">選擇題庫難度</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-diff="easy" class="select-pill py-2.5 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-200 font-bold text-sm">
+            簡單
+          </button>
+          <button type="button" data-diff="medium" class="select-pill active-diff py-2.5 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-200 font-bold text-sm">
+            中等
+          </button>
+          <button type="button" data-diff="hard" class="select-pill py-2.5 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-200 font-bold text-sm">
+            困難
+          </button>
+        </div>
+        <div id="diffDesc" class="text-xs text-sky-300/90 mt-1.5 min-h-[16px]">
+          中等：包含簡單與中等題，考驗常見詞義辨析。
+        </div>
+      </div>
+
+      <!-- 遊玩模式選擇 -->
+      <div class="mb-7 text-left">
+        <div class="text-xs font-bold text-slate-300 mb-2 tracking-wider">選擇顯示模式</div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" data-mode="touch" class="select-pill active-mode py-3 px-2 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-200 font-bold text-sm flex flex-col items-center gap-0.5">
+            <span>觸屏模式</span>
+            <span class="text-[11px] font-normal opacity-85">正常左右並排顯示</span>
+          </button>
+          <button type="button" data-mode="tablet" class="select-pill py-3 px-2 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-200 font-bold text-sm flex flex-col items-center gap-0.5">
+            <span>平板模式</span>
+            <span class="text-[11px] font-normal opacity-85">面對面各旋轉 90°</span>
+          </button>
+        </div>
+      </div>
+
+      <button id="btnStartGame" type="button" class="w-full py-3.5 rounded-2xl text-lg font-black text-white bg-gradient-to-r from-sky-500 via-indigo-500 to-pink-500 hover:brightness-110 active:scale-[0.98] transition shadow-[0_0_25px_rgba(99,102,241,0.55)]">
+        開始對戰
+      </button>
+    </div>
+  </div>
+
+  <!-- 勝負結算畫面 -->
+  <div id="winnerOverlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-6 sm:p-8 text-center">
+      <div class="text-5xl mb-2" id="winnerIcon">🏆</div>
+      <div class="text-xs font-bold tracking-widest text-amber-300 uppercase mb-1">對戰結束</div>
+      <h2 id="winnerTitle" class="text-2xl sm:text-3xl font-black text-white mb-5">
+        恭喜 玩家 1（左方）獲勝！
+      </h2>
+
+      <!-- 雙方統計 -->
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="rounded-2xl bg-sky-500/10 border border-sky-400/40 p-3">
+          <div class="text-sm font-black text-sky-300 mb-1">玩家 1（左）</div>
+          <div class="text-xs text-slate-300">答對：<span id="statP1Correct" class="font-bold text-white">0</span> 題</div>
+          <div class="text-xs text-slate-300">答錯：<span id="statP1Wrong" class="font-bold text-white">0</span> 題</div>
+          <div class="text-xs text-slate-300">正確率：<span id="statP1Rate" class="font-bold text-sky-200">0%</span></div>
+        </div>
+        <div class="rounded-2xl bg-pink-500/10 border border-pink-400/40 p-3">
+          <div class="text-sm font-black text-pink-300 mb-1">玩家 2（右）</div>
+          <div class="text-xs text-slate-300">答對：<span id="statP2Correct" class="font-bold text-white">0</span> 題</div>
+          <div class="text-xs text-slate-300">答錯：<span id="statP2Wrong" class="font-bold text-white">0</span> 題</div>
+          <div class="text-xs text-slate-300">正確率：<span id="statP2Rate" class="font-bold text-pink-200">0%</span></div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btnPlayAgain" type="button" class="flex-1 py-3 rounded-xl font-black text-white bg-gradient-to-r from-sky-500 to-pink-500 hover:brightness-110 active:scale-[0.98] transition shadow-lg">
+          再玩一局
+        </button>
+        <button id="btnReturnSetupEnd" type="button" class="flex-1 py-3 rounded-xl font-bold text-slate-200 bg-slate-800 border border-slate-600 hover:border-slate-400 transition">
+          回設定畫面
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. 完整內建 29 題《張釋之執法》文言文摘釋題庫
+     *************************************************************************/
+    const QUESTION_BANK = [
+      { id: 1,  q: '釋之「為」廷尉',           a: '當。',                       diff: 'easy',   group: '為' },
+      { id: 2,  q: '於是「使」騎捕',           a: '派遣。',                     diff: 'easy',   group: '使' },
+      { id: 3,  q: '「屬」之廷尉',             a: '音，ㄓㄨˇ。通「矚」。交付',  diff: 'hard',   group: '屬' },
+      { id: 4,  q: '屬「之」廷尉',             a: '代詞，指人犯。',             diff: 'medium', group: '之' },
+      { id: 5,  q: '「匿」橋下',               a: '隱藏。',                     diff: 'easy',   group: '匿' },
+      { id: 6,  q: '久「之」',                 a: '助詞，無義。',               diff: 'medium', group: '之' },
+      { id: 7,  q: '以「為」行ㄏㄤˊ已過',     a: '認為。',                     diff: 'easy',   group: '為' },
+      { id: 8,  q: '「即」出',                 a: '就。',                       diff: 'easy',   group: '即' },
+      { id: 9,  q: '即「走」耳',               a: '跑',                         diff: 'easy',   group: '走' },
+      { id: 10, q: '即走「耳」',               a: '矣、了。',                   diff: 'medium', group: '耳' },
+      { id: 11, q: '廷尉奏「當」',             a: '名詞，判決。',               diff: 'hard',   group: '當' },
+      { id: 12, q: '「當」罰金（音ㄉㄤ）',     a: '動詞，判處。',               diff: 'hard',   group: '當' },
+      { id: 13, q: '「令」他馬',               a: '假使、如、使、倘若。',       diff: 'medium', group: '令' },
+      { id: 14, q: '吾馬「賴」柔和',           a: '幸虧',                       diff: 'easy',   group: '賴' },
+      { id: 15, q: '廷尉「乃」',               a: '竟、居然',                   diff: 'medium', group: '乃' },
+      { id: 16, q: '「當」之罰',               a: '動詞，判處。',               diff: 'medium', group: '當' },
+      { id: 17, q: '當「之」罰金',             a: '代詞，指人犯。',             diff: 'medium', group: '之' },
+      { id: 18, q: '今法如此「而」更重之',     a: '卻。',                       diff: 'medium', group: '而' },
+      { id: 19, q: '更重「之」',               a: '代詞，罪。',                 diff: 'hard',   group: '之' },
+      { id: 20, q: '「是」法',                 a: '此、這。',                   diff: 'easy',   group: '是' },
+      { id: 21, q: '是法不信「於」民',         a: '被。',                       diff: 'medium', group: '於' },
+      { id: 22, q: '上「使」立誅之',           a: '假使。（或派人。）',         diff: 'hard',   group: '使' },
+      { id: 23, q: '立誅「之」',               a: '代詞，指人犯。',             diff: 'medium', group: '之' },
+      { id: 24, q: '天下「之」平',             a: '助詞，的。',                 diff: 'easy',   group: '之' },
+      { id: 25, q: '皆「為」輕重',             a: '音ㄨㄟˋ，因為',              diff: 'hard',   group: '為' },
+      { id: 26, q: '唯陛下察「之」',           a: '指明察此事。',               diff: 'hard',   group: '之' },
+      { id: 27, q: '「良」久',                 a: '極、很、甚。',               diff: 'easy',   group: '良' },
+      { id: 28, q: '廷尉「當」',               a: '名詞，判決。',               diff: 'hard',   group: '當' },
+      { id: 29, q: '「是」也',                 a: '正確的。',                   diff: 'medium', group: '是' }
+    ];
+
+    const DIFF_DESC = {
+      easy: '簡單：優先抽取簡單題，幫助快速熟悉《張釋之執法》字詞。',
+      medium: '中等：包含簡單與中等題，考驗常見詞義辨析。',
+      hard: '困難：收錄全部 29 題，特別提高「之、為、當、使、是」一詞多義的干擾比例！'
+    };
+
+    const MAX_HP = 7;
+
+    // 遊戲全域狀態
+    const state = {
+      difficulty: 'medium',
+      displayMode: 'touch', // 'touch' | 'tablet'
+      muted: false,
+      running: false,
+      players: {
+        1: { hp: MAX_HP, correct: 0, wrong: 0, currentQ: null, locked: false },
+        2: { hp: MAX_HP, correct: 0, wrong: 0, currentQ: null, locked: false }
+      }
+    };
+
+    /*************************************************************************
+     * 2. Web Audio API 即時合成音效（無外部音檔）
+     *************************************************************************/
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (state.muted) return null;
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    // 答對：歡欣上行琶音 + 雷射「咻—！」
+    function playCorrectAndLaser() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      // 歡欣和弦琶音
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.055);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.055 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.28);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + idx * 0.055);
+        osc.stop(now + idx * 0.055 + 0.3);
+      });
+
+      // 科技感雷射光「咻—！」
+      const laserOsc = ctx.createOscillator();
+      const laserGain = ctx.createGain();
+      laserOsc.type = 'sawtooth';
+      laserOsc.frequency.setValueAtTime(1180, now + 0.03);
+      laserOsc.frequency.exponentialRampToValueAtTime(160, now + 0.38);
+      laserGain.gain.setValueAtTime(0.001, now + 0.03);
+      laserGain.gain.linearRampToValueAtTime(0.09, now + 0.06);
+      laserGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      laserOsc.connect(laserGain).connect(ctx.destination);
+      laserOsc.start(now + 0.03);
+      laserOsc.stop(now + 0.42);
+    }
+
+    // 答錯：低沉「咚—」
+    function playWrongSound() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.28);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.34);
+    }
+
+    // 勝利號角
+    function playVictoryFanfare() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const melody = [
+        { f: 523.25, t: 0,    d: 0.14 },
+        { f: 659.25, t: 0.14, d: 0.14 },
+        { f: 783.99, t: 0.28, d: 0.14 },
+        { f: 1046.5, t: 0.42, d: 0.55 }
+      ];
+      melody.forEach((n) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(n.f, now + n.t);
+        gain.gain.setValueAtTime(0.001, now + n.t);
+        gain.gain.linearRampToValueAtTime(0.18, now + n.t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.02);
+      });
+    }
+
+    /*************************************************************************
+     * 3. 隨機星球 SVG 生成器（每次玩都不一樣）
+     *************************************************************************/
+    const PLANET_TYPES = [
+      {
+        name: '氣態條紋星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#fde68a"/>
+                <stop offset="55%" stop-color="#f97316"/>
+                <stop offset="100%" stop-color="#7c2d12"/>
+              </radialGradient>
+              <clipPath id="c${id}"><circle cx="60" cy="60" r="40"/></clipPath>
+            </defs>
+            <circle cx="60" cy="60" r="46" fill="rgba(251,146,60,0.18)"/>
+            <circle cx="60" cy="60" r="40" fill="url(#g${id})"/>
+            <g clip-path="url(#c${id})" opacity="0.6">
+              <rect x="10" y="34" width="100" height="8" rx="4" fill="#ffedd5" transform="rotate(-8 60 60)"/>
+              <rect x="10" y="54" width="100" height="10" rx="5" fill="#9a3412" transform="rotate(-8 60 60)"/>
+              <rect x="10" y="74" width="100" height="6" rx="3" fill="#fed7aa" transform="rotate(-8 60 60)"/>
+            </g>
+            <ellipse cx="76" cy="56" rx="10" ry="6" fill="#dc2626" opacity="0.7" transform="rotate(-8 60 60)"/>
+          </svg>`
+      },
+      {
+        name: '土星環星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#fef08a"/>
+                <stop offset="60%" stop-color="#eab308"/>
+                <stop offset="100%" stop-color="#713f12"/>
+              </radialGradient>
+            </defs>
+            <ellipse cx="60" cy="62" rx="54" ry="15" fill="none" stroke="rgba(253,224,71,0.55)" stroke-width="6" transform="rotate(-18 60 62)"/>
+            <circle cx="60" cy="60" r="32" fill="url(#g${id})"/>
+            <path d="M 10 74 Q 60 95 110 50" fill="none" stroke="rgba(254,240,138,0.85)" stroke-width="4" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        name: '冰晶藍星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="30%" cy="28%" r="72%">
+                <stop offset="0%" stop-color="#e0f2fe"/>
+                <stop offset="45%" stop-color="#38bdf8"/>
+                <stop offset="100%" stop-color="#0c4a6e"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="47" fill="rgba(56,189,248,0.22)"/>
+            <circle cx="60" cy="60" r="39" fill="url(#g${id})"/>
+            <path d="M 38 42 L 56 54 L 46 72 M 66 36 L 78 58 L 62 80" fill="none" stroke="#e0f2fe" stroke-width="2.5" opacity="0.65" stroke-linecap="round"/>
+            <circle cx="44" cy="40" r="6" fill="rgba(255,255,255,0.4)"/>
+          </svg>`
+      },
+      {
+        name: '熔岩火山星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="35%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#7f1d1d"/>
+                <stop offset="65%" stop-color="#450a0a"/>
+                <stop offset="100%" stop-color="#1c0a0a"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="46" fill="rgba(239,68,68,0.22)"/>
+            <circle cx="60" cy="60" r="39" fill="url(#g${id})"/>
+            <path d="M 32 52 Q 52 44 68 62 T 92 68" fill="none" stroke="#fb923c" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M 40 76 Q 58 68 78 82" fill="none" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="72" cy="42" r="5" fill="#ef4444"/>
+          </svg>`
+      },
+      {
+        name: '翡翠森林星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="32%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#6ee7b7"/>
+                <stop offset="55%" stop-color="#10b981"/>
+                <stop offset="100%" stop-color="#064e3b"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="46" fill="rgba(16,185,129,0.2)"/>
+            <circle cx="60" cy="60" r="39" fill="url(#g${id})"/>
+            <ellipse cx="46" cy="54" rx="14" ry="9" fill="#047857" opacity="0.7"/>
+            <ellipse cx="74" cy="68" rx="16" ry="10" fill="#34d399" opacity="0.5"/>
+            <circle cx="52" cy="36" r="5" fill="#d1fae5" opacity="0.6"/>
+          </svg>`
+      },
+      {
+        name: '紫晶星雲星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="34%" cy="30%" r="68%">
+                <stop offset="0%" stop-color="#f5d0fe"/>
+                <stop offset="50%" stop-color="#a855f7"/>
+                <stop offset="100%" stop-color="#3b0764"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="47" fill="rgba(192,132,252,0.24)"/>
+            <circle cx="60" cy="60" r="39" fill="url(#g${id})"/>
+            <circle cx="48" cy="48" r="10" fill="rgba(244,114,182,0.45)"/>
+            <circle cx="72" cy="70" r="8" fill="rgba(129,140,248,0.5)"/>
+            <circle cx="100" cy="32" r="6" fill="#e879f9"/>
+          </svg>`
+      },
+      {
+        name: '雙衛星守護星',
+        render: (id, size) => `
+          <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="g${id}" cx="36%" cy="30%" r="68%">
+                <stop offset="0%" stop-color="#99f6e4"/>
+                <stop offset="55%" stop-color="#14b8a6"/>
+                <stop offset="100%" stop-color="#134e4a"/>
+              </radialGradient>
+            </defs>
+            <ellipse cx="60" cy="60" rx="50" ry="20" fill="none" stroke="rgba(94,234,212,0.35)" stroke-width="2" transform="rotate(24 60 60)"/>
+            <circle cx="60" cy="60" r="34" fill="url(#g${id})"/>
+            <circle cx="16" cy="42" r="7" fill="#cbd5e1"/>
+            <circle cx="104" cy="78" r="5" fill="#fde68a"/>
+          </svg>`
+      }
+    ];
+
+    function assignRandomPlanets() {
+      const shuffled = [...PLANET_TYPES].sort(() => Math.random() - 0.5);
+      const p1Type = shuffled[0];
+      const p2Type = shuffled[1];
+      const size = Math.min(92, Math.max(66, Math.floor(Math.min(window.innerWidth, window.innerHeight) * 0.14)));
+
+      document.getElementById('p1Planet').innerHTML = p1Type.render('p1_' + Date.now(), size);
+      document.getElementById('p1PlanetName').textContent = p1Type.name;
+      document.getElementById('p2Planet').innerHTML = p2Type.render('p2_' + Date.now(), size);
+      document.getElementById('p2PlanetName').textContent = p2Type.name;
+    }
+
+    /*************************************************************************
+     * 4. 背景星空與戰鬥特效（雷射光 + 流星雨）
+     *************************************************************************/
+    const starCanvas = document.getElementById('starfieldCanvas');
+    const starCtx = starCanvas.getContext('2d');
+    const fxCanvas = document.getElementById('fxCanvas');
+    const fxCtx = fxCanvas.getContext('2d');
+
+    let stars = [];
+    let lasers = [];
+    let meteors = [];
+    let confetti = [];
+
+    function resizeCanvases() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      starCanvas.width = w;
+      starCanvas.height = h;
+      fxCanvas.width = w;
+      fxCanvas.height = h;
+
+      // 重新產生背景星點
+      stars = Array.from({ length: Math.min(160, Math.floor((w * h) / 7000)) }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.7 + 0.4,
+        alpha: Math.random() * 0.8 + 0.2,
+        speed: Math.random() * 0.015 + 0.005,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      applyDisplayModeLayout();
+    }
+
+    // 精準計算平板模式旋轉後的容器寬高，確保不裁切不溢出
+    function applyDisplayModeLayout() {
+      const p1Half = document.getElementById('p1Half');
+      const p2Half = document.getElementById('p2Half');
+      const p1Inner = document.getElementById('p1Inner');
+      const p2Inner = document.getElementById('p2Inner');
+
+      const halfW = p1Half.clientWidth || window.innerWidth / 2;
+      const halfH = p1Half.clientHeight || window.innerHeight;
+
+      if (state.displayMode === 'tablet') {
+        // 面對面旋轉90度時，將內層 width/height 對調
+        p1Inner.style.width = `${halfH}px`;
+        p1Inner.style.height = `${halfW}px`;
+        p1Inner.style.transform = 'rotate(90deg)';
+
+        p2Inner.style.width = `${halfH}px`;
+        p2Inner.style.height = `${halfW}px`;
+        p2Inner.style.transform = 'rotate(-90deg)';
+      } else {
+        p1Inner.style.width = '100%';
+        p1Inner.style.height = '100%';
+        p1Inner.style.transform = 'none';
+
+        p2Inner.style.width = '100%';
+        p2Inner.style.height = '100%';
+        p2Inner.style.transform = 'none';
+      }
+    }
+
+    function getElementCenter(el) {
+      const rect = el.getBoundingClientRect();
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2
+      };
+    }
+
+    // 發射精準雷射光束
+    function fireLaser(fromPlayer, toPlayer) {
+      const fromEl = document.getElementById(fromPlayer === 1 ? 'p1Planet' : 'p2Planet');
+      const toEl = document.getElementById(toPlayer === 1 ? 'p1Planet' : 'p2Planet');
+      const start = getElementCenter(fromEl);
+      const end = getElementCenter(toEl);
+      lasers.push({
+        x1: start.x,
+        y1: start.y,
+        x2: end.x,
+        y2: end.y,
+        color: fromPlayer === 1 ? '#38bdf8' : '#f472b6',
+        life: 1.0,
+        decay: 0.032
+      });
+    }
+
+    // 在答對玩家的那一半螢幕降下美麗流星雨
+    function spawnMeteorShower(player) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const minX = player === 1 ? 0 : w / 2;
+      const maxX = player === 1 ? w / 2 : w;
+      const colors = player === 1
+        ? ['#7dd3fc', '#38bdf8', '#fde047', '#ffffff']
+        : ['#f9a8d4', '#f472b6', '#c084fc', '#ffffff'];
+
+      for (let i = 0; i < 18; i++) {
+        meteors.push({
+          x: minX + Math.random() * (maxX - minX),
+          y: -Math.random() * h * 0.45,
+          vx: (Math.random() - 0.5) * 4 + (player === 1 ? 3 : -3),
+          vy: Math.random() * 8 + 7,
+          len: Math.random() * 48 + 32,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 1.0,
+          decay: Math.random() * 0.015 + 0.012
+        });
+      }
+    }
+
+    // 勝利彩帶煙火
+    function spawnVictoryConfetti() {
+      const w = window.innerWidth;
+      const colors = ['#38bdf8', '#f472b6', '#fde047', '#34d399', '#a78bfa', '#fb923c'];
+      confetti = [];
+      for (let i = 0; i < 90; i++) {
+        confetti.push({
+          x: Math.random() * w,
+          y: -Math.random() * 200,
+          vx: (Math.random() - 0.5) * 4,
+          vy: Math.random() * 4 + 2.5,
+          size: Math.random() * 7 + 4,
+          rot: Math.random() * Math.PI,
+          vrot: (Math.random() - 0.5) * 0.2,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    // 全螢幕在 0.5 秒內閃動三下
+    function triggerTripleFlash() {
+      const el = document.getElementById('flashOverlay');
+      el.classList.remove('flash-active');
+      void el.offsetWidth; // 強制 reflow 讓動畫可連續觸發
+      el.classList.add('flash-active');
+    }
+
+    // 主動畫迴圈
+    let tick = 0;
+    function animate() {
+      tick++;
+      const w = starCanvas.width;
+      const h = starCanvas.height;
+
+      // 畫星空
+      starCtx.clearRect(0, 0, w, h);
+      for (const s of stars) {
+        const twinkle = 0.45 + 0.55 * Math.sin(tick * s.speed + s.phase);
+        starCtx.fillStyle = `rgba(255, 255, 255, ${(s.alpha * twinkle).toFixed(3)})`;
+        starCtx.beginPath();
+        starCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        starCtx.fill();
+      }
+
+      // 畫戰鬥特效
+      fxCtx.clearRect(0, 0, w, h);
+
+      // 雷射光束
+      for (let i = lasers.length - 1; i >= 0; i--) {
+        const l = lasers[i];
+        fxCtx.save();
+        fxCtx.lineCap = 'round';
+        fxCtx.globalAlpha = Math.max(0, l.life);
+        fxCtx.shadowBlur = 24;
+        fxCtx.shadowColor = l.color;
+        fxCtx.strokeStyle = l.color;
+        fxCtx.lineWidth = 14 * l.life;
+        fxCtx.beginPath();
+        fxCtx.moveTo(l.x1, l.y1);
+        fxCtx.lineTo(l.x2, l.y2);
+        fxCtx.stroke();
+
+        // 白色核心光束
+        fxCtx.strokeStyle = '#ffffff';
+        fxCtx.lineWidth = 5 * l.life;
+        fxCtx.beginPath();
+        fxCtx.moveTo(l.x1, l.y1);
+        fxCtx.lineTo(l.x2, l.y2);
+        fxCtx.stroke();
+        fxCtx.restore();
+
+        l.life -= l.decay;
+        if (l.life <= 0) lasers.splice(i, 1);
+      }
+
+      // 流星雨
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        fxCtx.save();
+        fxCtx.globalAlpha = Math.max(0, m.life);
+        const grad = fxCtx.createLinearGradient(m.x, m.y, m.x - m.vx * 5, m.y - m.vy * 5);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.4, m.color);
+        grad.addColorStop(1, 'transparent');
+        fxCtx.strokeStyle = grad;
+        fxCtx.lineWidth = 3.2;
+        fxCtx.lineCap = 'round';
+        fxCtx.beginPath();
+        fxCtx.moveTo(m.x, m.y);
+        fxCtx.lineTo(m.x - m.vx * 5, m.y - m.vy * 5);
+        fxCtx.stroke();
+        fxCtx.restore();
+
+        m.x += m.vx;
+        m.y += m.vy;
+        m.life -= m.decay;
+        if (m.life <= 0 || m.y > h + 60) meteors.splice(i, 1);
+      }
+
+      // 勝利彩帶
+      for (let i = confetti.length - 1; i >= 0; i--) {
+        const c = confetti[i];
+        fxCtx.save();
+        fxCtx.translate(c.x, c.y);
+        fxCtx.rotate(c.rot);
+        fxCtx.fillStyle = c.color;
+        fxCtx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.6);
+        fxCtx.restore();
+
+        c.x += c.vx;
+        c.y += c.vy;
+        c.rot += c.vrot;
+        if (c.y > h + 20) confetti.splice(i, 1);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    /*************************************************************************
+     * 5. 出題演算法（依難度抽題 + 4個不重複選項）
+     *************************************************************************/
+    function getPoolByDifficulty() {
+      if (state.difficulty === 'easy') {
+        return QUESTION_BANK.filter(item => item.diff === 'easy');
+      }
+      if (state.difficulty === 'medium') {
+        return QUESTION_BANK.filter(item => item.diff === 'easy' || item.diff === 'medium');
+      }
+      return QUESTION_BANK;
+    }
+
+    function pickQuestion(excludeId) {
+      const pool = getPoolByDifficulty();
+      const filtered = pool.length > 1 ? pool.filter(i => i.id !== excludeId) : pool;
+      return filtered[Math.floor(Math.random() * filtered.length)];
+    }
+
+    function buildOptions(targetQ) {
+      const options = [targetQ.a];
+      const polyGroups = ['之', '為', '當', '使', '是'];
+
+      // 困難模式優先加入同字異義干擾項
+      let candidatePool = QUESTION_BANK.filter(i => i.a !== targetQ.a);
+      if (state.difficulty === 'hard' && polyGroups.includes(targetQ.group)) {
+        const sameGroup = candidatePool.filter(i => i.group === targetQ.group);
+        const uniqueSame = [...new Set(sameGroup.map(i => i.a))].sort(() => Math.random() - 0.5);
+        for (const ans of uniqueSame) {
+          if (options.length >= 3) break;
+          if (!options.includes(ans)) options.push(ans);
+        }
+      }
+
+      // 補齊至 4 個不重複答案
+      const uniqueOthers = [...new Set(candidatePool.map(i => i.a))].sort(() => Math.random() - 0.5);
+      for (const ans of uniqueOthers) {
+        if (options.length >= 4) break;
+        if (!options.includes(ans)) options.push(ans);
+      }
+
+      return options.sort(() => Math.random() - 0.5);
+    }
+
+    // 將文言文題目中的「」內字詞高亮
+    function formatQuestionHTML(text) {
+      return text.replace(/「([^」]+)」/g, '<span class="highlight-word">「$1」</span>');
+    }
+
+    /*************************************************************************
+     * 6. 血量與玩家介面更新
+     *************************************************************************/
+    function renderHpBar(player, breakingIndex = -1) {
+      const bar = document.getElementById(player === 1 ? 'p1HpBar' : 'p2HpBar');
+      const hp = state.players[player].hp;
+      const fillColor = player === 1 ? '#38bdf8' : '#f472b6';
+      let html = '';
+      for (let i = 0; i < MAX_HP; i++) {
+        const isLost = i >= hp;
+        const isBreaking = i === breakingIndex;
+        const cls = isBreaking ? 'hp-gem breaking' : (isLost ? 'hp-gem lost' : 'hp-gem');
+        html += `
+          <span class="${cls}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="${fillColor}" stroke="rgba(255,255,255,0.65)" stroke-width="1.2">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+          </span>`;
+      }
+      bar.innerHTML = html;
+    }
+
+    function updateScoreTags() {
+      document.getElementById('p1ScoreTag').textContent = `答對 ${state.players[1].correct}`;
+      document.getElementById('p2ScoreTag').textContent = `答對 ${state.players[2].correct}`;
+    }
+
+    function loadNextQuestion(player) {
+      if (!state.running) return;
+      const pState = state.players[player];
+      const prevId = pState.currentQ ? pState.currentQ.id : -1;
+      const q = pickQuestion(prevId);
+      pState.currentQ = q;
+      pState.locked = false;
+
+      const qEl = document.getElementById(player === 1 ? 'p1Question' : 'p2Question');
+      const optEl = document.getElementById(player === 1 ? 'p1Options' : 'p2Options');
+
+      qEl.innerHTML = formatQuestionHTML(q.q);
+      const options = buildOptions(q);
+
+      optEl.innerHTML = '';
+      options.forEach((optText) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn text-sm sm:text-base lg:text-lg';
+        btn.textContent = optText;
+        btn.addEventListener('click', () => handleAnswer(player, optText, btn));
+        optEl.appendChild(btn);
+      });
+    }
+
+    function handleAnswer(player, chosenText, clickedBtn) {
+      if (!state.running) return;
+      const pState = state.players[player];
+      if (pState.locked) return; // 防連點冷卻
+      pState.locked = true;
+
+      const opponent = player === 1 ? 2 : 1;
+      const optContainer = document.getElementById(player === 1 ? 'p1Options' : 'p2Options');
+      const allBtns = Array.from(optContainer.querySelectorAll('button'));
+      allBtns.forEach(b => (b.disabled = true));
+
+      const isCorrect = chosenText === pState.currentQ.a;
+      const selfHalf = document.getElementById(player === 1 ? 'p1Half' : 'p2Half');
+      const oppHalf = document.getElementById(opponent === 1 ? 'p1Half' : 'p2Half');
+
+      if (isCorrect) {
+        pState.correct++;
+        clickedBtn.classList.add('state-correct');
+        selfHalf.classList.add('correct-flash');
+        setTimeout(() => selfHalf.classList.remove('correct-flash'), 450);
+
+        // 特效與音效
+        playCorrectAndLaser();
+        fireLaser(player, opponent);
+        triggerTripleFlash();
+        spawnMeteorShower(player);
+
+        // 扣對方血量
+        const oppState = state.players[opponent];
+        oppState.hp = Math.max(0, oppState.hp - 1);
+        renderHpBar(opponent, oppState.hp);
+        oppHalf.classList.add('hit-shake', 'wrong-flash');
+        setTimeout(() => oppHalf.classList.remove('hit-shake', 'wrong-flash'), 420);
+
+        updateScoreTags();
+
+        if (oppState.hp <= 0) {
+          setTimeout(() => endGame(player), 480);
+          return;
+        }
+        setTimeout(() => loadNextQuestion(player), 650);
+      } else {
+        pState.wrong++;
+        clickedBtn.classList.add('state-wrong');
+        // 高亮正確答案
+        allBtns.forEach(b => {
+          if (b.textContent === pState.currentQ.a) b.classList.add('state-correct');
+        });
+
+        playWrongSound();
+        pState.hp = Math.max(0, pState.hp - 1);
+        renderHpBar(player, pState.hp);
+        selfHalf.classList.add('hit-shake', 'wrong-flash');
+        setTimeout(() => selfHalf.classList.remove('hit-shake', 'wrong-flash'), 420);
+
+        if (pState.hp <= 0) {
+          setTimeout(() => endGame(opponent), 480);
+          return;
+        }
+        setTimeout(() => loadNextQuestion(player), 1050);
+      }
+    }
+
+    /*************************************************************************
+     * 7. 遊戲流程控制
+     *************************************************************************/
+    function startGame() {
+      getAudioCtx(); // 解鎖行動裝置音效
+      state.running = true;
+      state.players[1] = { hp: MAX_HP, correct: 0, wrong: 0, currentQ: null, locked: false };
+      state.players[2] = { hp: MAX_HP, correct: 0, wrong: 0, currentQ: null, locked: false };
+
+      document.getElementById('setupOverlay').classList.add('hidden');
+      document.getElementById('winnerOverlay').classList.add('hidden');
+      document.getElementById('winnerOverlay').classList.remove('flex');
+      document.getElementById('topControls').classList.remove('hidden');
+
+      assignRandomPlanets();
+      applyDisplayModeLayout();
+      renderHpBar(1);
+      renderHpBar(2);
+      updateScoreTags();
+      loadNextQuestion(1);
+      loadNextQuestion(2);
+    }
+
+    function endGame(winnerPlayer) {
+      state.running = false;
+      playVictoryFanfare();
+      spawnVictoryConfetti();
+
+      const label = winnerPlayer === 1 ? '玩家 1（左方）' : '玩家 2（右方）';
+      document.getElementById('winnerTitle').textContent = `恭喜 ${label} 獲勝！`;
+
+      [1, 2].forEach((p) => {
+        const st = state.players[p];
+        const total = st.correct + st.wrong;
+        const rate = total > 0 ? Math.round((st.correct / total) * 100) : 0;
+        document.getElementById(`statP${p}Correct`).textContent = st.correct;
+        document.getElementById(`statP${p}Wrong`).textContent = st.wrong;
+        document.getElementById(`statP${p}Rate`).textContent = `${rate}%`;
+      });
+
+      const winOv = document.getElementById('winnerOverlay');
+      winOv.classList.remove('hidden');
+      winOv.classList.add('flex');
+    }
+
+    function returnToSetup() {
+      state.running = false;
+      document.getElementById('topControls').classList.add('hidden');
+      document.getElementById('winnerOverlay').classList.add('hidden');
+      document.getElementById('winnerOverlay').classList.remove('flex');
+      document.getElementById('setupOverlay').classList.remove('hidden');
+    }
+
+    /*************************************************************************
+     * 8. 事件綁定與啟動
+     *************************************************************************/
+    document.querySelectorAll('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-diff]').forEach(b => b.classList.remove('active-diff'));
+        btn.classList.add('active-diff');
+        state.difficulty = btn.dataset.diff;
+        document.getElementById('diffDesc').textContent = DIFF_DESC[state.difficulty];
+      });
+    });
+
+    document.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active-mode'));
+        btn.classList.add('active-mode');
+        state.displayMode = btn.dataset.mode;
+        applyDisplayModeLayout();
+      });
+    });
+
+    document.getElementById('btnStartGame').addEventListener('click', startGame);
+    document.getElementById('btnPlayAgain').addEventListener('click', startGame);
+    document.getElementById('btnBackToSetup').addEventListener('click', returnToSetup);
+    document.getElementById('btnReturnSetupEnd').addEventListener('click', returnToSetup);
+
+    document.getElementById('btnMute').addEventListener('click', (e) => {
+      state.muted = !state.muted;
+      e.target.textContent = state.muted ? '音效：關' : '音效：開';
+    });
+
+    window.addEventListener('resize', resizeCanvases);
+    window.onload = function () {
+      resizeCanvases();
+      assignRandomPlanets();
+      renderHpBar(1);
+      renderHpBar(2);
+      animate();
+    };
+  </script>
+</body>
+</html>
